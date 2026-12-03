@@ -1,25 +1,35 @@
 [tool.poetry]
-name = "synodic-core"
-version = "0.1.0"
+name = "cppaste"
 description = ""
 
-license = "GPL-v3"
+license = "MIT"
 
 authors = [
-    "Synodic Software"
+  {name = "Synodic Software", email = "contact@synodic.software"},
 ]
 
 readme = "README.adoc"
 
-repository = "https://github.com/Synodic-Software/Synodic-Core"
-homepage = "https://github.com/Synodic-Software/Synodic-Core"
+dynamic = ["version"]
+
+dependencies = []
+requires-python = ">=3.11"
+
+[project.license-files]
+paths = ["LICENSE.md"]
+
+[project.urls]
+homepage = "https://github.com/Synodic-Software/CPPaste"
+repository = "https://github.com/Synodic-Software/CPPaste"
 
 
-[tool.poetry.dependencies]
-python  = "^3.8"
-conan = "^1.27"
-
+[tool.pdm.dev-dependencies]
+dev = [
+  "cmake>=3.26.1",
+  "cppython-conan>=0.0.0.dev1",
+  "cppython-pdm>=0.2.8.dev2",
+]
 
 [build-system]
-requires        = ["poetry>=1.0"]
-build-backend   = "poetry.masonry.api"
+build-backend = "pdm.pep517.api"
+requires = ["pdm-pep517"]

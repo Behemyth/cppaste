@@ -2,184 +2,205 @@
 
 #include <algorithm>
 #include <array>
-#include <boost/di.hpp>
 #include <numeric>
 #include <tuple>
 
-// TODO: Dynamic Module
-// #include "boost/di/extension/providers/runtime_provider.hpp"
+#include "synodic/injection/injector.h"
 
-namespace synodic
+namespace cppaste
 {
-
 	///--------------------------------------------------------------------------------
-	/// @brief Module Configuration for an Interface type
+	/// @brief ModuleBase Configuration for Interface types
 	///--------------------------------------------------------------------------------
 
-	template<typename Base>
-	class ModuleConfig
+	template<class T>
+	concept is_static_interface = true;
+
+	template<is_static_interface Interface>
+	class StaticInterface
 	{
 	public:
-		constexpr ModuleConfig() = default;
-		~ModuleConfig()			 = default;
+		consteval StaticInterface() = default;
+	};
 
-		// TODO: virtual constexpr
-		// virtual bool Priority() = 0;
+	template<class T>
+	concept is_dynamic_interface = true;
+
+	template<is_dynamic_interface Interface>
+	class DynamicInterface
+	{
+	public:
+		constexpr DynamicInterface() = default;
 	};
 
 
 	///--------------------------------------------------------------------------------
-	/// @brief Default configuration implementation
-	/// TODO: Once reflection rolls around in C++23 derived classes can be deduced.
+	/// @brief ModuleBase Configuration for Implementation types
 	///--------------------------------------------------------------------------------
 
-	template<typename Base, typename Derived>
-	class ImplementationConfiguration : public ModuleConfig<Base>
+	template<class Derived, class Base>
+	concept is_static_implementation =
+		!std::is_same_v<Derived, Base> && std::derived_from<Base, StaticInterface<Base>> && requires
+	{
+		Base::template ValidateModule<Derived>();
+	};
+
+	template<is_static_interface Interface, is_static_implementation<Interface> Implementation>
+	class StaticImplementation : public Interface
+	{
+	public:
+		constexpr StaticImplementation() = default;
+	};
+
+
+	template<class Derived, class Base>
+	concept is_dynamic_implementation =
+		!std::is_same_v<Derived, Base> && std::derived_from<Base, DynamicInterface<Base>>;
+
+	template<is_dynamic_interface Interface, is_dynamic_implementation<Interface> Implementation>
+	class DynamicImplementation : public Interface
+	{
+	public:
+		constexpr DynamicImplementation() = default;
+	};
+
+
+	///--------------------------------------------------------------------------------
+	/// @brief User-facing ModuleBase configuration struct
+	///--------------------------------------------------------------------------------
+
+	struct ModuleParameters
+	{
+	};
+
+
+	///--------------------------------------------------------------------------------
+	/// @brief ModuleBase
+	///--------------------------------------------------------------------------------
+
+	class ModuleBase
 	{
 
 	public:
-		constexpr ImplementationConfiguration();
-		~ImplementationConfiguration() = default;
+	protected:
+		explicit constexpr ModuleBase(const ModuleParameters& parameters);
 	};
 
-	template<typename Base, typename Derived>
-	constexpr ImplementationConfiguration<Base, Derived>::ImplementationConfiguration()
+	///--------------------------------------------------------------------------------
+	/// @brief StaticModule
+	///--------------------------------------------------------------------------------
+
+	template<is_static_interface Interface, is_static_implementation<Interface>... Implementations>
+	class StaticModule final : public ModuleBase
 	{
-		// TODO: Write Base and Derived type
-		static_assert(false, "ImplementationConfiguration<Base, Derived> needs to be declared");
-	}
 
+		template<is_static_interface Base, is_static_implementation<Base>... Derived>
+		friend constexpr auto CreateModule(const ModuleParameters& parameters);
 
-	///--------------------------------------------------------------------------------
-	/// @brief Static module configuration struct
-	///--------------------------------------------------------------------------------
-
-	struct StaticModuleParameters
-	{
-	};
-
-
-	///--------------------------------------------------------------------------------
-	/// @brief Dynamic module configuration struct
-	///--------------------------------------------------------------------------------
-
-	struct DynamicModuleParameters
-	{
-	};
-
-	
-	///--------------------------------------------------------------------------------
-	/// @brief Compile time module
-	///--------------------------------------------------------------------------------
-
-	template<typename Interface, typename... Implementations>
-	class StaticModule final
-	{
-		template<typename Base, typename... Derived>
-		friend auto CreateStaticModule(const StaticModuleParameters& parameters);
-
-	public:
-		[[nodiscard]] constexpr auto Inject() const;
-
-		template<typename T>
-		[[nodiscard]] constexpr auto Create() const;
-		template<template<typename...> typename T>
-		[[nodiscard]] constexpr auto Create() const;
+		template<std::derived_from<ModuleBase>... Modules>
+		friend class Package;
 
 	private:
-		explicit constexpr StaticModule(const StaticModuleParameters& parameters);
+		constexpr auto Inject() const;
+
+		explicit constexpr StaticModule(const ModuleParameters& parameters);
 	};
+
+	template<is_static_interface Interface, is_static_implementation<Interface>... Implementations>
+	constexpr StaticModule<Interface, Implementations...>::StaticModule(
+		const ModuleParameters& parameters) :
+		ModuleBase(parameters)
+	{
+	}
 
 	// Create injector for the class interface
-	template<typename Interface, typename... Implementations>
+	template<is_static_interface Interface, is_static_implementation<Interface>... Implementations>
 	constexpr auto StaticModule<Interface, Implementations...>::Inject() const
 	{
+
+		// Generate array of enabled values
+		std::array<bool, sizeof...(Implementations)> enables = {{Implementations::Enabled()...}};
+
 		// Generate array of priorities
-		constexpr std::array<uint8_t, sizeof...(Implementations)> priorities = {
-			{ImplementationConfiguration<Interface, Implementations>().Priority()...}};
+		std::array<uint8_t, sizeof...(Implementations)> priorities = {
+			{Implementations::Priority()...}};
 
-		// TODO: Create index range
+		// Create index range
+		std::array<int, sizeof...(Implementations)> indices;
+		std::iota(indices.begin(), indices.end(), 0);
 
-		// TODO: Sort the indices by priority value, highest priority first
-
-		// Find the first implementation with the highest priority
-		constexpr auto itr = std::find_if(priorities.begin(), priorities.end(), [](auto priority) {
-			return priority > 0;
+		// Sort the indices by priority value, highest priority first
+		std::sort(indices.begin(), indices.end(), [&priorities](int left, int right) {
+			return priorities[left] > priorities[right];
 		});
 
-		static_assert(
-			itr != priorities.cend(),
-			"There must be at least one implementation that gets instantiated.");
-
-		// TODO: Replace std::distance with extracted index value
-		constexpr auto index = std::distance(priorities.begin(), itr);
+		// Find the first implementation with the highest priority that is enabled
+		auto index =
+			*std::find_if(indices.begin(), indices.end(), [&priorities, &enables](int index) {
+				return priorities[index] > 0 && enables[index];
+			});
 
 		// Bind a single type to the interface.
-		return boost::di::make_injector(
+
+		//Dependency<Interface, std::tuple_element_t<index, std::tuple<Implementations...>>>()> dependency();
+		
+		return true;
+
+		/*boost::di::make_injector(
 			boost::di::bind<Interface>()
-				.template to<std::tuple_element_t<index, std::tuple<Implementations...>>>());
+				.template to<);*/
 	}
-
-	// Creation of types
-	template<typename Interface, typename... Implementations>
-	template<typename T>
-	constexpr auto StaticModule<Interface, Implementations...>::Create() const
-	{
-		return Inject().template create<T>();
-	}
-
-	// Creation of templated types
-	template<typename Interface, typename... Implementations>
-	template<template<typename...> typename T>
-	constexpr auto StaticModule<Interface, Implementations...>::Create() const
-	{
-		return Inject().template create<T>();
-	}
-
-	template<typename Interface, typename... Implementations>
-	constexpr StaticModule<Interface, Implementations...>::StaticModule(
-		const StaticModuleParameters& parameters)
-	{
-	}
-
 
 	///--------------------------------------------------------------------------------
-	/// @brief Run time module
-	/// TODO: Implement
+	/// @brief DynamicModule
 	///--------------------------------------------------------------------------------
 
-	template<typename Interface>
-	class DynamicModule final
+	template<
+		is_dynamic_interface Interface,
+		is_dynamic_implementation<Interface>... Implementations>
+	class DynamicModule final : public ModuleBase
 	{
 
-		template<typename Base>
-		friend auto CreateDynamicModule(const DynamicModuleParameters& parameters);
+		template<is_dynamic_interface Base, is_dynamic_implementation<Base>... Derived>
+		friend constexpr auto CreateModule(const ModuleParameters& parameters);
 
-	public:
-	private:
-		explicit constexpr DynamicModule(const DynamicModuleParameters& parameters);
+		template<std::derived_from<ModuleBase>... Modules>
+		friend class Package;
+		
+		explicit constexpr DynamicModule(const ModuleParameters& parameters);
 	};
 
-	template<typename Interface>
-	constexpr DynamicModule<Interface>::DynamicModule(const DynamicModuleParameters& parameters)
+	template<
+		is_dynamic_interface Interface,
+		is_dynamic_implementation<Interface>... Implementations>
+	constexpr DynamicModule<Interface, Implementations...>::DynamicModule(
+		const ModuleParameters& parameters) :
+		ModuleBase(parameters)
 	{
 	}
 
+	///--------------------------------------------------------------------------------
+	/// @brief Interface factory functions
+	///--------------------------------------------------------------------------------
 
 	// Creates a static module which is evaluated at compile time.
 	// TODO: Remove Implementations template
-	template<typename Interface, typename... Implementations>
-	auto CreateStaticModule(const StaticModuleParameters& parameters)
+	template<is_static_interface Interface, is_static_implementation<Interface>... Implementations>
+	constexpr auto CreateModule(const ModuleParameters& parameters)
 	{
 		// TODO: Pass along all types deriving from Interface c++23, reflection
 		return StaticModule<Interface, Implementations...>(parameters);
 	}
 
-	// Creates a dynamic module which is evaluated at run time.
-	template<typename Interface>
-	auto CreateDynamicModule(const DynamicModuleParameters& parameters)
+	// Creates a dynamic module which is evaluated at compile time.
+	// TODO: Remove Implementations template
+	template<
+		is_dynamic_interface Interface,
+		is_dynamic_implementation<Interface>... Implementations>
+	constexpr auto CreateModule(const ModuleParameters& parameters)
 	{
-		return DynamicModule<Interface>(parameters);
+		// TODO: Pass along all types deriving from Interface c++23, reflection
+		return DynamicModule<Interface, Implementations...>(parameters);
 	}
 
 }

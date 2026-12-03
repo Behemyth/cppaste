@@ -1,16 +1,61 @@
 = Composition Design
 
+== Functional
+
+=== Features
+
+Events
+
+Delegates
+
+Signals
+
+== Injection
+
+=== Features
+
+- Multiple Interfaces
+Allows shared initialization
+
+- Lifetime
+Singleton, unique, instance
+
+- Providers
+
+Allocation
+
+Allocation
+
+- Concepts
+Force the types of a constructor to fit the provided concept
+
+
 == Modules
 
-Modules are components of a top level application that provide composable behaviors and type injection.
+Modules are a component based framework that provide composable behaviors and type injection with polymorphic properties.
 
-=== Static Modules
+=== Features
 
-Compile time builder that injects an implementation type for each interface it's provided with
 
-=== Dynamic Modules
+=== Comparison of Polymorphic Types
 
-Runtime module builders that also handle loading modules found in DLLs
+==== Templates with Concepts
+
+.Advantages
+- TODO
+
+.Disadvantages
+- TODO
+
+==== Inheritance
+
+.Advantages
+- TODO
+
+.Disadvantages
+- TODO
+
+
 
 == Package
 
@@ -19,3 +64,4 @@ A collection of modules
 == Plugins
 
 Application unaware composition
+
