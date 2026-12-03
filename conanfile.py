@@ -1,33 +1,55 @@
-from conans import ConanFile, CMake
+from conan.tools.cmake import CMake, CMakeDeps, CMakeToolchain, cmake_layout
+from conan.tools.files import copy
 
-class SynodicCoreConan(ConanFile):
-	name = "synodic-core"
-	version = "0.1.0"
-	license = "GPL-3.0"
-	homepage = "https://github.com/Synodic-Software/Synodic-Core"
-	settings = "os", "compiler", "build_type", "arch"
-	requires = "doctest/2.4.0", "di/1.2.0"
-	generators = "cmake_find_package"
-	default_options  = {"di:with_extensions": True}
-	scm = {
-         "type": "git",
-         "subfolder": "synodic-core",
-         "url": "auto",
-         "revision": "auto",
-     }
+from conanfile_base import CPPythonBase
 
-	def build(self):
-		cmake = CMake(self)
-		cmake.configure(source_folder="synodic-core")
-		cmake.build()
 
-	def package(self):
-		self.copy("*.h", dst="include", src="synodic-core")
-		self.copy("*synodic-core.lib", dst="lib", keep_path=False)
-		self.copy("*.dll", dst="bin", keep_path=False)
-		self.copy("*.so", dst="lib", keep_path=False)
-		self.copy("*.dylib", dst="lib", keep_path=False)
-		self.copy("*.a", dst="lib", keep_path=False)
+class MyProject(CPPythonBase):
+    name = 'cppaste'
+    version = '1.0'
+    settings = 'os', 'compiler', 'build_type', 'arch'
+    exports = "conanfile_base.py"  # Export the base file
 
-	def package_info(self):
-		self.cpp_info.libs = ["synodic-core"]
+    def layout(self):
+        super().layout()  # Use CPPythonBase layout
+
+    def generate(self):
+        deps = CMakeDeps(self)
+        deps.generate()
+        tc = CMakeToolchain(self)
+        tc.user_presets_path = None
+        # Disable tests during package creation (tests folder not exported)
+        tc.variables['BUILD_TESTING'] = 'OFF'
+        tc.generate()
+
+    def requirements(self):
+        super().requirements()  # Get CPPython managed dependencies
+        # Add your custom requirements here
+
+    def build_requirements(self):
+        super().build_requirements()  # Get CPPython managed test dependencies
+        # Add your custom build requirements here
+
+    def build(self):
+        cmake = CMake(self)
+        cmake.configure()
+        cmake.build()
+
+    def package(self):
+        cmake = CMake(self)
+        cmake.install()
+
+    def package_info(self):
+        self.cpp_info.set_property('cmake_find_mode', 'none')
+        self.cpp_info.builddirs = ['.']
+
+    def export_sources(self):
+        copy(self, 'CMakeLists.txt', src=self.recipe_folder, dst=self.export_sources_folder)
+        copy(self, 'src/*', src=self.recipe_folder, dst=self.export_sources_folder)
+        copy(self, 'include/*', src=self.recipe_folder, dst=self.export_sources_folder)
+        copy(
+            self,
+            'tool/cmake/cppasteConfig.cmake.in',
+            src=self.recipe_folder,
+            dst=self.export_sources_folder,
+        )
