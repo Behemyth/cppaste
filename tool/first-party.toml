@@ -7,4 +7,4 @@ version = 1
 [[packages]]
 name = "periapsis"
 repository = "Behemyth/periapsis"
-commit = "fcc7e81c1aa641a06e9770459d1b0b5ea7ce49b9"
+commit = "c6cdea1cb7e7a0ac90ef55dcb637d05682f483f4"
